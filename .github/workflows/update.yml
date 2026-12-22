@@ -1,0 +1,41 @@
+name: Update lotto history
+
+on:
+  schedule:
+    # UTC 기준 (KST = UTC + 9). 추첨은 토요일 20:35 KST 무렵. 정각은 GitHub이 붐벼 피한다.
+    - cron: "7 12 * * 6"   # 토 21:07 KST
+    - cron: "37 12 * * 6"  # 토 21:37 KST
+    - cron: "23 13 * * 6"  # 토 22:23 KST
+    - cron: "17 0 * * 0"   # 일 09:17 KST (여기서도 없으면 실패로 알림)
+    - cron: "17 3 * * 1"   # 월 12:17 KST (예비)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch new draws
+        id: fetch
+        run: python3 update.py
+      - name: Commit
+        # 일부만 받고 실패한 경우에도 받은 만큼은 올린다
+        if: ${{ !cancelled() }}
+        run: |
+          if git diff --quiet -- LottoHistory.csv; then
+            echo "변경 없음"
+            exit 0
+          fi
+          last=$(tail -n 1 LottoHistory.csv | cut -d, -f1)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "${last}회까지 갱신" -- LottoHistory.csv
+          git push
